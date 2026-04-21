@@ -31,7 +31,7 @@ fun Circular24hTimer(
                 .pointerInput(Unit) {
                     detectDragGestures(
                         onDrag = { change, _ ->
-                            val center = Offset(size.width / 2, size.height / 2)
+                            val center = Offset(size.width / 2f, size.height / 2f)
                             val computed = dragInterpreter.offsetToAngle(center, change.position)
                             onAngleChanged(computed)
                         }
