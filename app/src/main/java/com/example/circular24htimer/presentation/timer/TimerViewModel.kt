@@ -52,7 +52,7 @@ class TimerViewModel(
         state.copy(
             remainingDuration = derivedRemaining,
             options = options,
-            canLockScreenNow = deviceLockController.canLockNow(),
+            canTurnScreenOffNow = deviceLockController.canTurnScreenOff(),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TimerUiState())
 
@@ -69,13 +69,13 @@ class TimerViewModel(
             is TimerUiIntent.ToggleFadeVolume -> updateOptions { copy(fadeVolumeEnabled = intent.enabled) }
             is TimerUiIntent.ToggleLockScreen -> onToggleLockScreen(intent.enabled)
             is TimerUiIntent.TogglePauseExternalMedia -> updateOptions { copy(pauseExternalMediaEnabled = intent.enabled) }
-            TimerUiIntent.RequestEnableDeviceAdmin -> requestEnableDeviceAdmin()
+            TimerUiIntent.RequestAccessibilityPermission -> requestAccessibilityPermission()
             TimerUiIntent.ClearInfoMessage -> clearInfoMessage()
         }
     }
 
-    fun refreshDeviceAdminState() {
-        baseState.value = baseState.value.copy(canLockScreenNow = deviceLockController.canLockNow())
+    fun refreshAccessibilityState() {
+        baseState.value = baseState.value.copy(canTurnScreenOffNow = deviceLockController.canTurnScreenOff())
     }
 
     private fun handlePrimaryAction() {
@@ -187,21 +187,21 @@ class TimerViewModel(
 
     private fun reset() {
         timerEngine.cancel()
-        baseState.value = TimerUiState(canLockScreenNow = deviceLockController.canLockNow())
+        baseState.value = TimerUiState(canTurnScreenOffNow = deviceLockController.canTurnScreenOff())
     }
 
     private fun onToggleLockScreen(enabled: Boolean) {
         updateOptions { copy(lockScreenEnabled = enabled) }
-        if (enabled && !deviceLockController.canLockNow()) {
+        if (enabled && !deviceLockController.canTurnScreenOff()) {
             baseState.value = baseState.value.copy(
-                infoMessage = "화면 잠금을 사용하려면 기기 관리자 권한을 먼저 활성화해야 합니다."
+                infoMessage = "화면 끄기를 사용하려면 접근성 서비스를 먼저 활성화해야 합니다."
             )
         }
     }
 
-    private fun requestEnableDeviceAdmin() {
+    private fun requestAccessibilityPermission() {
         viewModelScope.launch {
-            _adminRequestIntent.emit(deviceLockController.createEnableAdminIntent())
+            _adminRequestIntent.emit(deviceLockController.createAccessibilitySettingsIntent())
         }
     }
 
@@ -212,7 +212,7 @@ class TimerViewModel(
     private fun updateOptions(transform: com.example.circular24htimer.core.model.CompletionOptions.() -> com.example.circular24htimer.core.model.CompletionOptions) {
         viewModelScope.launch {
             settingsRepository.update(uiState.value.options.transform())
-            refreshDeviceAdminState()
+            refreshAccessibilityState()
         }
     }
 }

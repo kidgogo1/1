@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">원형 24시간 타이머</string>
+    <string name="accessibility_service_description">타이머 종료 시 화면을 끄기 위한 접근성 서비스</string>
 </resources>

@@ -20,14 +20,14 @@ class FadeVolumeAction(
 class LockScreenAction(
     private val lockController: DeviceLockController,
 ) : TimerCompletionAction {
-    override val id: String = "lock_screen"
+    override val id: String = "screen_off"
 
-    override suspend fun isAvailable(): Boolean = lockController.canLockNow()
+    override suspend fun isAvailable(): Boolean = lockController.canTurnScreenOff()
 
-    override suspend fun run(): ActionResult = if (lockController.lockNow()) {
+    override suspend fun run(): ActionResult = if (lockController.turnScreenOff()) {
         ActionResult.Success
     } else {
-        ActionResult.NotAvailable("기기 관리자 권한이 비활성화되어 화면 잠금을 실행할 수 없습니다.")
+        ActionResult.NotAvailable("접근성 서비스가 꺼져 있어 화면 끄기를 실행할 수 없습니다.")
     }
 }
 

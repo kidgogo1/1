@@ -44,7 +44,7 @@ fun TimerScreen(
     val adminPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
-        viewModel.refreshDeviceAdminState()
+        viewModel.refreshAccessibilityState()
     }
 
     LaunchedEffect(Unit) {
@@ -139,20 +139,20 @@ fun TimerScreen(
                         onCheckedChange = { viewModel.onIntent(TimerUiIntent.ToggleFadeVolume(it)) },
                     )
                     ToggleRow(
-                        title = "종료 시 화면 잠금",
+                        title = "종료 시 화면 끄기",
                         checked = state.options.lockScreenEnabled,
                         onCheckedChange = { viewModel.onIntent(TimerUiIntent.ToggleLockScreen(it)) },
                     )
-                    if (state.options.lockScreenEnabled && !state.canLockScreenNow) {
+                    if (state.options.lockScreenEnabled && !state.canTurnScreenOffNow) {
                         Text(
-                            text = "기기 관리자 권한이 필요합니다.",
+                            text = "이 기능을 사용하려면 접근성 서비스 활성화 필요",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )
                         TextButton(
-                            onClick = { viewModel.onIntent(TimerUiIntent.RequestEnableDeviceAdmin) }
+                            onClick = { viewModel.onIntent(TimerUiIntent.RequestAccessibilityPermission) }
                         ) {
-                            Text("화면 잠금 권한 설정")
+                            Text("접근성 설정 열기")
                         }
                     }
                     ToggleRow(
