@@ -1,5 +1,7 @@
 package com.example.circular24htimer.presentation.timer
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,8 +13,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -21,11 +21,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -40,32 +38,22 @@ fun TimerScreen(
     viewModel: TimerViewModel,
 ) {
     val state by viewModel.uiState.collectAsState()
-    var menuExpanded by remember { mutableStateOf(false) }
+
+    val adminPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        viewModel.refreshDeviceAdminState()
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.adminRequestIntent.collect { intent ->
+            adminPermissionLauncher.launch(intent)
+        }
+    }
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("24시간 원형 타이머") },
-                actions = {
-                    TextButton(onClick = { menuExpanded = true }) {
-                        Text("메뉴")
-                    }
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                        DropdownMenuItem(
-                            text = { Text("프리셋 (추가 예정)") },
-                            onClick = { menuExpanded = false },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("반복 타이머 (추가 예정)") },
-                            onClick = { menuExpanded = false },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("히스토리 (추가 예정)") },
-                            onClick = { menuExpanded = false },
-                        )
-                    }
-                }
-            )
+            TopAppBar(title = { })
         }
     ) { innerPadding ->
         Column(
@@ -134,6 +122,18 @@ fun TimerScreen(
                         checked = state.options.lockScreenEnabled,
                         onCheckedChange = { viewModel.onIntent(TimerUiIntent.ToggleLockScreen(it)) },
                     )
+                    if (state.options.lockScreenEnabled && !state.canLockScreenNow) {
+                        Text(
+                            text = "기기 관리자 권한이 필요합니다.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        TextButton(
+                            onClick = { viewModel.onIntent(TimerUiIntent.RequestEnableDeviceAdmin) }
+                        ) {
+                            Text("화면 잠금 권한 설정")
+                        }
+                    }
                     ToggleRow(
                         title = "종료 시 외부 미디어 일시정지",
                         checked = state.options.pauseExternalMediaEnabled,
@@ -142,14 +142,18 @@ fun TimerScreen(
                 }
             }
 
-            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 2.dp) {
-                Text(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    text = "메뉴에서 향후 기능(프리셋/반복/히스토리)을 확장할 수 있도록 구조를 준비했습니다.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
+            state.infoMessage?.let { message ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(text = message, style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { viewModel.onIntent(TimerUiIntent.ClearInfoMessage) }) {
+                            Text("닫기")
+                        }
+                    }
+                }
             }
         }
     }

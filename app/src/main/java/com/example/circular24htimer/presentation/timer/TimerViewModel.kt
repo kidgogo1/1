@@ -1,19 +1,23 @@
 package com.example.circular24htimer.presentation.timer
 
+import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.circular24htimer.core.model.TimerStatus
 import com.example.circular24htimer.data.settings.SettingsRepository
+import com.example.circular24htimer.data.system.device.DeviceLockController
+import com.example.circular24htimer.domain.completion.action.ActionResult
 import com.example.circular24htimer.domain.completion.action.CompletionActionOrchestrator
 import com.example.circular24htimer.domain.completion.action.FadeVolumeAction
 import com.example.circular24htimer.domain.completion.action.LockScreenAction
 import com.example.circular24htimer.domain.completion.action.PauseExternalMediaAction
 import com.example.circular24htimer.domain.timer.engine.TimerEngine
 import com.example.circular24htimer.domain.timer.mapper.AngleTimeMapper
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -27,8 +31,11 @@ class TimerViewModel(
     private val fadeVolumeAction: FadeVolumeAction,
     private val lockScreenAction: LockScreenAction,
     private val pauseExternalMediaAction: PauseExternalMediaAction,
+    private val deviceLockController: DeviceLockController,
 ) : ViewModel() {
     private val baseState = MutableStateFlow(TimerUiState())
+    private val _adminRequestIntent = MutableSharedFlow<Intent>(extraBufferCapacity = 1)
+    val adminRequestIntent = _adminRequestIntent.asSharedFlow()
 
     val uiState: StateFlow<TimerUiState> = combine(
         baseState,
@@ -38,6 +45,7 @@ class TimerViewModel(
         state.copy(
             remainingDuration = remaining,
             options = options,
+            canLockScreenNow = deviceLockController.canLockNow(),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TimerUiState())
 
@@ -50,9 +58,15 @@ class TimerViewModel(
             TimerUiIntent.Cancel -> cancel()
             TimerUiIntent.Reset -> reset()
             is TimerUiIntent.ToggleFadeVolume -> updateOptions { copy(fadeVolumeEnabled = intent.enabled) }
-            is TimerUiIntent.ToggleLockScreen -> updateOptions { copy(lockScreenEnabled = intent.enabled) }
+            is TimerUiIntent.ToggleLockScreen -> onToggleLockScreen(intent.enabled)
             is TimerUiIntent.TogglePauseExternalMedia -> updateOptions { copy(pauseExternalMediaEnabled = intent.enabled) }
+            TimerUiIntent.RequestEnableDeviceAdmin -> requestEnableDeviceAdmin()
+            TimerUiIntent.ClearInfoMessage -> clearInfoMessage()
         }
+    }
+
+    fun refreshDeviceAdminState() {
+        baseState.value = baseState.value.copy(canLockScreenNow = deviceLockController.canLockNow())
     }
 
     private fun onDragChanged(angle: Float) {
@@ -68,12 +82,13 @@ class TimerViewModel(
 
     private fun start() {
         val selected = baseState.value.selectedDuration
-        if (selected == Duration.ZERO) return
+        if (selected == Duration.ZERO) {
+            baseState.value = baseState.value.copy(infoMessage = "0시간은 시작할 수 없습니다.")
+            return
+        }
         baseState.value = baseState.value.copy(status = TimerStatus.Running)
         timerEngine.start(viewModelScope, selected) {
-            viewModelScope.launch {
-                onFinished()
-            }
+            viewModelScope.launch { onFinished() }
         }
     }
 
@@ -85,7 +100,17 @@ class TimerViewModel(
             if (options.lockScreenEnabled) add(lockScreenAction)
             if (options.pauseExternalMediaEnabled) add(pauseExternalMediaAction)
         }
-        completionOrchestrator.execute(actions)
+        val results = completionOrchestrator.execute(actions)
+        val messages = results.mapNotNull { (_, result) ->
+            when (result) {
+                ActionResult.Success -> null
+                is ActionResult.NotAvailable -> result.reason
+                is ActionResult.Failed -> result.message
+            }
+        }
+        if (messages.isNotEmpty()) {
+            baseState.value = baseState.value.copy(infoMessage = messages.joinToString("\n"))
+        }
     }
 
     private fun pause() {
@@ -109,12 +134,32 @@ class TimerViewModel(
 
     private fun reset() {
         timerEngine.cancel()
-        baseState.value = TimerUiState()
+        baseState.value = TimerUiState(canLockScreenNow = deviceLockController.canLockNow())
+    }
+
+    private fun onToggleLockScreen(enabled: Boolean) {
+        updateOptions { copy(lockScreenEnabled = enabled) }
+        if (enabled && !deviceLockController.canLockNow()) {
+            baseState.value = baseState.value.copy(
+                infoMessage = "화면 잠금을 사용하려면 기기 관리자 권한을 먼저 활성화해야 합니다."
+            )
+        }
+    }
+
+    private fun requestEnableDeviceAdmin() {
+        viewModelScope.launch {
+            _adminRequestIntent.emit(deviceLockController.createEnableAdminIntent())
+        }
+    }
+
+    private fun clearInfoMessage() {
+        baseState.value = baseState.value.copy(infoMessage = null)
     }
 
     private fun updateOptions(transform: com.example.circular24htimer.core.model.CompletionOptions.() -> com.example.circular24htimer.core.model.CompletionOptions) {
         viewModelScope.launch {
             settingsRepository.update(uiState.value.options.transform())
+            refreshDeviceAdminState()
         }
     }
 }

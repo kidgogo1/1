@@ -10,4 +10,6 @@ data class TimerUiState(
     val status: TimerStatus = TimerStatus.Idle,
     val ringAngle: Float = 0f,
     val options: CompletionOptions = CompletionOptions(),
+    val canLockScreenNow: Boolean = false,
+    val infoMessage: String? = null,
 )

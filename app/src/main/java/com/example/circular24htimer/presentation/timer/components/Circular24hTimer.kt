@@ -9,12 +9,48 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.example.circular24htimer.domain.timer.mapper.CircularDragInterpreter
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.sin
+
+private const val START_ANGLE = -90f
+
+data class RingGeometry(
+    val center: Offset,
+    val radius: Float,
+    val arcBounds: Rect,
+)
+
+private fun calculateRingGeometry(
+    canvasSize: androidx.compose.ui.geometry.Size,
+    strokeWidth: Float,
+    markerRadius: Float,
+): RingGeometry {
+    val center = Offset(canvasSize.width / 2f, canvasSize.height / 2f)
+    val safeRadius = (canvasSize.minDimension - max(strokeWidth, markerRadius * 2f)) / 2f
+    val arcBounds = Rect(
+        left = center.x - safeRadius,
+        top = center.y - safeRadius,
+        right = center.x + safeRadius,
+        bottom = center.y + safeRadius,
+    )
+    return RingGeometry(center = center, radius = safeRadius, arcBounds = arcBounds)
+}
+
+private fun polarToCartesian(center: Offset, radius: Float, angleDeg: Float): Offset {
+    val rad = Math.toRadians(angleDeg.toDouble())
+    return Offset(
+        x = center.x + radius * cos(rad).toFloat(),
+        y = center.y + radius * sin(rad).toFloat(),
+    )
+}
 
 @Composable
 fun Circular24hTimer(
@@ -38,27 +74,41 @@ fun Circular24hTimer(
                     )
                 }
         ) {
-            val stroke = 24.dp.toPx()
-            val radius = (size.minDimension - stroke) / 2f
-            drawCircle(
-                color = Color(0x223F51B5),
-                radius = radius,
-                style = Stroke(width = stroke)
-            )
+            val strokeWidth = 24.dp.toPx()
+            val markerRadius = 12.dp.toPx()
+            val sweep = ((angle % 360f) + 360f) % 360f
+            val geometry = calculateRingGeometry(size, strokeWidth, markerRadius)
+            val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+
             drawArc(
-                color = Color(0xFF3F51B5),
-                startAngle = -90f,
-                sweepAngle = angle,
+                color = Color(0x223F51B5),
+                startAngle = 0f,
+                sweepAngle = 360f,
                 useCenter = false,
-                style = Stroke(width = stroke, cap = StrokeCap.Round)
+                topLeft = geometry.arcBounds.topLeft,
+                size = geometry.arcBounds.size,
+                style = Stroke(width = strokeWidth),
             )
 
-            val knobRadians = Math.toRadians((angle - 90f).toDouble())
-            val knobCenter = Offset(
-                x = center.x + radius * kotlin.math.cos(knobRadians).toFloat(),
-                y = center.y + radius * kotlin.math.sin(knobRadians).toFloat(),
+            if (sweep > 0f) {
+                drawArc(
+                    color = Color(0xFF3F51B5),
+                    startAngle = START_ANGLE,
+                    sweepAngle = sweep,
+                    useCenter = false,
+                    topLeft = geometry.arcBounds.topLeft,
+                    size = geometry.arcBounds.size,
+                    style = stroke,
+                )
+            }
+
+            val markerAngle = START_ANGLE + sweep
+            val markerCenter = polarToCartesian(geometry.center, geometry.radius, markerAngle)
+            drawCircle(
+                color = Color(0xFF1A237E),
+                radius = markerRadius,
+                center = markerCenter,
             )
-            drawCircle(Color(0xFF1A237E), radius = 14.dp.toPx(), center = knobCenter)
         }
     }
 }

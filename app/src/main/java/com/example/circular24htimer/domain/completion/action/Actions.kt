@@ -27,7 +27,7 @@ class LockScreenAction(
     override suspend fun run(): ActionResult = if (lockController.lockNow()) {
         ActionResult.Success
     } else {
-        ActionResult.NotAvailable("Device admin inactive")
+        ActionResult.NotAvailable("기기 관리자 권한이 비활성화되어 화면 잠금을 실행할 수 없습니다.")
     }
 }
 

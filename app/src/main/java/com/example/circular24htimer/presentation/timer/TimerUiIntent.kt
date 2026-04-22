@@ -10,4 +10,6 @@ sealed interface TimerUiIntent {
     data class ToggleFadeVolume(val enabled: Boolean) : TimerUiIntent
     data class ToggleLockScreen(val enabled: Boolean) : TimerUiIntent
     data class TogglePauseExternalMedia(val enabled: Boolean) : TimerUiIntent
+    data object RequestEnableDeviceAdmin : TimerUiIntent
+    data object ClearInfoMessage : TimerUiIntent
 }
