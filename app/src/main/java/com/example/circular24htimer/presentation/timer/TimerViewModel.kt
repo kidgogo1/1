@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.circular24htimer.core.model.TimerStatus
+import com.example.circular24htimer.core.util.TimeFormatter
 import com.example.circular24htimer.data.settings.SettingsRepository
 import com.example.circular24htimer.data.system.device.DeviceLockController
 import com.example.circular24htimer.domain.completion.action.ActionResult
@@ -22,6 +23,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
 
 class TimerViewModel(
     private val timerEngine: TimerEngine,
@@ -41,9 +44,13 @@ class TimerViewModel(
         baseState,
         timerEngine.remaining,
         settingsRepository.options,
-    ) { state, remaining, options ->
+    ) { state, remainingFromEngine, options ->
+        val derivedRemaining = when (state.status) {
+            TimerStatus.Running, TimerStatus.Paused, TimerStatus.Finished -> remainingFromEngine
+            else -> state.remainingDuration
+        }
         state.copy(
-            remainingDuration = remaining,
+            remainingDuration = derivedRemaining,
             options = options,
             canLockScreenNow = deviceLockController.canLockNow(),
         )
@@ -52,11 +59,13 @@ class TimerViewModel(
     fun onIntent(intent: TimerUiIntent) {
         when (intent) {
             is TimerUiIntent.DragChanged -> onDragChanged(intent.angle)
-            TimerUiIntent.Start -> start()
+            TimerUiIntent.Start -> startWithSelectedDuration()
             TimerUiIntent.Pause -> pause()
             TimerUiIntent.Resume -> resume()
             TimerUiIntent.Cancel -> cancel()
             TimerUiIntent.Reset -> reset()
+            TimerUiIntent.PrimaryAction -> handlePrimaryAction()
+            is TimerUiIntent.DurationInputChanged -> onDurationInputChanged(intent.input)
             is TimerUiIntent.ToggleFadeVolume -> updateOptions { copy(fadeVolumeEnabled = intent.enabled) }
             is TimerUiIntent.ToggleLockScreen -> onToggleLockScreen(intent.enabled)
             is TimerUiIntent.TogglePauseExternalMedia -> updateOptions { copy(pauseExternalMediaEnabled = intent.enabled) }
@@ -69,6 +78,15 @@ class TimerViewModel(
         baseState.value = baseState.value.copy(canLockScreenNow = deviceLockController.canLockNow())
     }
 
+    private fun handlePrimaryAction() {
+        when (uiState.value.status) {
+            TimerStatus.Idle, TimerStatus.Canceled -> startWithSelectedDuration()
+            TimerStatus.Paused -> resume()
+            TimerStatus.Finished -> startWithSelectedDuration()
+            TimerStatus.Running -> pause()
+        }
+    }
+
     private fun onDragChanged(angle: Float) {
         if (baseState.value.status == TimerStatus.Running) return
         val duration = angleTimeMapper.angleToDuration(angle)
@@ -77,10 +95,45 @@ class TimerViewModel(
             selectedDuration = duration,
             remainingDuration = duration,
             status = TimerStatus.Idle,
+            durationInput = TimeFormatter.toHhMmSs(duration),
+            durationInputError = null,
         )
     }
 
-    private fun start() {
+    private fun onDurationInputChanged(input: String) {
+        val sanitized = input.filter { it.isDigit() || it == ':' }.take(8)
+        val parsed = parseDurationInput(sanitized)
+
+        if (parsed != null) {
+            val clamped = parsed.coerceIn(Duration.ZERO, 24.hours)
+            baseState.value = baseState.value.copy(
+                durationInput = sanitized,
+                durationInputError = null,
+                selectedDuration = clamped,
+                remainingDuration = clamped,
+                ringAngle = angleTimeMapper.durationToAngle(clamped),
+                status = TimerStatus.Idle,
+            )
+        } else {
+            baseState.value = baseState.value.copy(
+                durationInput = sanitized,
+                durationInputError = if (sanitized.length == 8) "시간 형식은 HH:MM:SS (분/초 0~59) 이어야 합니다." else null,
+            )
+        }
+    }
+
+    private fun parseDurationInput(raw: String): Duration? {
+        val parts = raw.split(':')
+        if (parts.size != 3) return null
+        val h = parts[0].toIntOrNull() ?: return null
+        val m = parts[1].toIntOrNull() ?: return null
+        val s = parts[2].toIntOrNull() ?: return null
+        if (m !in 0..59 || s !in 0..59) return null
+
+        return (h * 3600L + m * 60L + s).seconds
+    }
+
+    private fun startWithSelectedDuration() {
         val selected = baseState.value.selectedDuration
         if (selected == Duration.ZERO) {
             baseState.value = baseState.value.copy(infoMessage = "0시간은 시작할 수 없습니다.")

@@ -12,4 +12,6 @@ data class TimerUiState(
     val options: CompletionOptions = CompletionOptions(),
     val canLockScreenNow: Boolean = false,
     val infoMessage: String? = null,
+    val durationInput: String = "00:00:00",
+    val durationInputError: String? = null,
 )

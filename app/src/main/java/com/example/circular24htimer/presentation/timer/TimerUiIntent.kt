@@ -7,6 +7,8 @@ sealed interface TimerUiIntent {
     data object Resume : TimerUiIntent
     data object Cancel : TimerUiIntent
     data object Reset : TimerUiIntent
+    data object PrimaryAction : TimerUiIntent
+    data class DurationInputChanged(val input: String) : TimerUiIntent
     data class ToggleFadeVolume(val enabled: Boolean) : TimerUiIntent
     data class ToggleLockScreen(val enabled: Boolean) : TimerUiIntent
     data class TogglePauseExternalMedia(val enabled: Boolean) : TimerUiIntent
